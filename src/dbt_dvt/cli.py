@@ -30,11 +30,13 @@ def _load_results(path: Path) -> pd.DataFrame:
             continue
         start = pd.to_datetime(execute["started_at"])
         end = pd.to_datetime(execute["completed_at"])
+        model_name = result["unique_id"].split(".")[-1]
         rows.append({
             "m": result["unique_id"],
             "s": start,
             "e": end,
             "t": result["thread_id"],
+            "prefix": model_name.split("_", 1)[0],
             "duration": _format_duration((end - start).total_seconds()),
             "start_str": start.strftime("%Y-%m-%d %H:%M:%S"),
             "end_str": end.strftime("%Y-%m-%d %H:%M:%S"),
@@ -46,10 +48,10 @@ def _load_results(path: Path) -> pd.DataFrame:
 def _build_chart(df: pd.DataFrame):
     total = _format_duration((df["e"].max() - df["s"].min()).total_seconds())
     fig = px.timeline(
-        df, x_start="s", x_end="e", y="t", color="t",
+        df, x_start="s", x_end="e", y="t", color="prefix",
         hover_data=["m", "duration", "start_str", "end_str"],
-        labels={"m": "Model", "t": "Thread", "duration": "Duration",
-                "start_str": "Start", "end_str": "End"},
+        labels={"m": "Model", "t": "Thread", "prefix": "Prefix",
+                "duration": "Duration", "start_str": "Start", "end_str": "End"},
     )
     fig.update_layout(
         title=(
