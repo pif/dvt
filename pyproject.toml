@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dbt-dvt"
+version = "0.1.0"
+description = "dbt Visualisation Tool — visualize your dbt runs on the timeline."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.9"
+authors = [{ name = "pif" }]
+keywords = ["dbt", "gantt", "timeline", "visualisation", "performance"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development",
+]
+dependencies = [
+    "pandas>=1.5",
+    "plotly>=5.0",
+]
+
+[project.scripts]
+dvt = "dbt_dvt.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/pif/dvt"
+Issues = "https://github.com/pif/dvt/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dbt_dvt"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/dbt_dvt", "README.md", "LICENSE", "pyproject.toml"]
