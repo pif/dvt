@@ -1,9 +1,13 @@
-# dvt — dbt Visualisation Tool
+# dvt = dbt Visualisation Tool
 
 Visualize the timeline of your [dbt](https://www.getdbt.com/) runs. 
 
-- Generates an HTML page in `target/` directory with the timeline of your run.
-- Helps spot run bottlenecks, long-running models, and where to spend most of your time optimising things.
+![dvt output screenshot](./dvt-demo.png)
+
+- just run `dvt` after `dbt run/test/build`
+- generates an HTML page in `target/` directory with the timeline of your run and opens it immediately
+- helps spot run bottlenecks, long-running models, and where to spend most of your time optimising things
+- colorize executions by type (models/tests/ops), path (staging/abc, marts/), prefix (stg_, int_, mart_)
 
 ## Install
 
@@ -25,17 +29,8 @@ dvt         # writes & opens target/run_results_timeline.html
 ```
 -i, --input PATH    path to run_results.json (default: target/run_results.json)
 -o, --output PATH   where to write the HTML (default: target/run_results_timeline.html)
+-m, --manifest      path to dbt's manifest.json (optional; unlocks folder/materialization color modes)
 --no-open           don't open the chart in a browser
+--static            produce a single self-contained HTML with plotly.js embedded 
 --version
 ```
-
-## Development
-
-```bash
-pip install -e .
-dvt --help
-```
-
-To cut a release: bump `version` in `pyproject.toml` and `src/dbt_dvt/__init__.py`,
-tag `vX.Y.Z`, push the tag — GitHub Actions builds and publishes to PyPI via
-[trusted publishing](https://docs.pypi.org/trusted-publishers/).
