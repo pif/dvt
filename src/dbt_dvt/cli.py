@@ -165,7 +165,7 @@ def _bucket_top_n(values: pd.Series, top_n: int = 12) -> pd.Series:
     return values.where(values.isin(keep), "other")
 
 
-def _build_chart(df: pd.DataFrame, has_manifest: bool) -> tuple[go.Figure, dict, dict]:
+def _build_chart(df: pd.DataFrame, has_manifest: bool) -> tuple[go.Figure, dict, dict, dict]:
     wall = (df["e"].max() - df["s"].min()).total_seconds()
     n_threads = df["thread"].nunique()
 
@@ -196,6 +196,7 @@ def _build_chart(df: pd.DataFrame, has_manifest: bool) -> tuple[go.Figure, dict,
 
     fig = go.Figure()
     dim_trace_idx: dict[str, list[int]] = {}
+    uid_meta: dict[str, dict[str, list]] = {}
     for di, (dim_key, _) in enumerate(dims):
         cats = sorted(df[dim_key].astype(str).fillna("—").unique())
         colors = _colors_for(dim_key, cats)
@@ -204,19 +205,22 @@ def _build_chart(df: pd.DataFrame, has_manifest: bool) -> tuple[go.Figure, dict,
             sub = df[df[dim_key].astype(str) == cat]
             customdata = sub[["uid", "type", "status", "start_str",
                               "end_str", "duration_str", "extra"]].to_numpy()
+            trace_idx = len(fig.data)
             fig.add_trace(go.Bar(
                 base=sub["s"],
                 x=(sub["e"] - sub["s"]).dt.total_seconds() * 1000,
                 y=sub["thread"],
                 orientation="h",
                 name=cat,
-                marker=dict(color=color, line=dict(width=0)),
+                marker=dict(color=color, line=dict(color="#222", width=[0] * len(sub))),
                 customdata=customdata,
                 hovertemplate=_HOVER,
                 visible=(di == 0),
                 legendgroup=dim_key,
             ))
-            idxs.append(len(fig.data) - 1)
+            for pos, uid in enumerate(sub["uid"].tolist()):
+                uid_meta.setdefault(uid, {})[dim_key] = [trace_idx, pos, color]
+            idxs.append(trace_idx)
         dim_trace_idx[dim_key] = idxs
 
     title = (
@@ -238,10 +242,10 @@ def _build_chart(df: pd.DataFrame, has_manifest: bool) -> tuple[go.Figure, dict,
         margin=dict(l=80, r=200, t=80, b=40),
         plot_bgcolor="white",
         paper_bgcolor="white",
-        height=max(380, 90 * (n_threads + 1)),
+        height=max(380, min(720, 90 * (n_threads + 1))),
     )
     dim_labels = {k: lbl for k, lbl in dims}
-    return fig, dim_trace_idx, dim_labels
+    return fig, dim_trace_idx, dim_labels, uid_meta
 
 
 _PAGE = """<!DOCTYPE html>
@@ -276,6 +280,9 @@ _PAGE = """<!DOCTYPE html>
   .dvt-table td.name {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 12px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; }}
   .dvt-table th.bar, .dvt-table td.bar {{ width: 160px; min-width: 160px; padding-right: 14px; }}
+  .dvt-table th.color, .dvt-table td.color {{ width: 22px; padding-left: 6px; padding-right: 6px; }}
+  .dvt-swatch {{ display: inline-block; width: 12px; height: 12px; border-radius: 3px;
+    vertical-align: middle; background: #ddd; }}
   .dvt-table .bar-track {{ background: #f2f2f2; height: 8px; border-radius: 2px;
     overflow: hidden; }}
   .dvt-table .bar-fill {{ background: #636efa; height: 100%; min-width: 1px; }}
@@ -297,10 +304,68 @@ _PAGE = """<!DOCTYPE html>
   <script>
   (function() {{
     var VIS = {vis_map};
+    var META = {uid_meta};
     var sel = document.getElementById('dvt-color-by');
-    sel.addEventListener('change', function(e) {{
-      Plotly.restyle('{div_id}', {{visible: VIS[e.target.value]}});
+    var div = document.getElementById('{div_id}');
+    var currentDim = sel.value;
+    var ROWS = {{}};
+    document.querySelectorAll('.dvt-table tr[data-uid]').forEach(function(tr) {{
+      ROWS[tr.dataset.uid] = tr;
     }});
+
+    function setSwatches(dim) {{
+      Object.keys(ROWS).forEach(function(uid) {{
+        var m = META[uid] && META[uid][dim];
+        var s = ROWS[uid].querySelector('.dvt-swatch');
+        if (s && m) s.style.background = m[2];
+      }});
+    }}
+
+    function setBarHL(uid, on) {{
+      var m = META[uid] && META[uid][currentDim];
+      if (!m) return;
+      var t = m[0], p = m[1];
+      var trace = div.data && div.data[t];
+      if (!trace) return;
+      var n = (trace.x && trace.x.length) || 0;
+      var prev = (trace.marker && trace.marker.line && trace.marker.line.width) || [];
+      var next = [];
+      for (var i = 0; i < n; i++) next.push(i === p ? (on ? 2 : 0) : (prev[i] || 0));
+      Plotly.restyle(div, {{'marker.line.width': [next]}}, [t]);
+    }}
+
+    function setRowHL(uid, on) {{
+      var tr = ROWS[uid];
+      if (tr) tr.classList.toggle('dvt-row-hl', on);
+    }}
+
+    sel.addEventListener('change', function(e) {{
+      currentDim = e.target.value;
+      Plotly.restyle(div, {{visible: VIS[currentDim]}});
+      setSwatches(currentDim);
+    }});
+
+    Object.keys(ROWS).forEach(function(uid) {{
+      var tr = ROWS[uid];
+      tr.addEventListener('mouseenter', function() {{ setBarHL(uid, true); }});
+      tr.addEventListener('mouseleave', function() {{ setBarHL(uid, false); }});
+    }});
+
+    div.on('plotly_hover', function(ev) {{
+      var p = ev.points && ev.points[0];
+      var uid = p && p.customdata && p.customdata[0];
+      if (!uid) return;
+      setRowHL(uid, true);
+      setBarHL(uid, true);
+    }});
+    div.on('plotly_unhover', function(ev) {{
+      var p = ev.points && ev.points[0];
+      var uid = p && p.customdata && p.customdata[0];
+      if (!uid) return;
+      setRowHL(uid, false);
+      setBarHL(uid, false);
+    }});
+
     document.querySelectorAll('.dvt-table th[data-sort]').forEach(function(th) {{
       th.addEventListener('click', function() {{
         var idx = parseInt(th.dataset.sort, 10);
@@ -320,6 +385,8 @@ _PAGE = """<!DOCTYPE html>
         rows.forEach(function(r) {{ tbody.appendChild(r); }});
       }});
     }});
+
+    setSwatches(currentDim);
   }})();
   </script>
 </body>
@@ -334,6 +401,7 @@ def _table_html(df: pd.DataFrame, has_manifest: bool) -> str:
         max_dur = 1.0
     headers: list[tuple[str, str, bool]] = [
         ("#", "num", False),
+        ("", "color", False),
         ("name", "name", True),
         ("type", "", True),
         ("status", "", True),
@@ -357,10 +425,12 @@ def _table_html(df: pd.DataFrame, has_manifest: bool) -> str:
     row_html = []
     for i, r in df.iterrows():
         esc_name = htmllib.escape(r["name"])
+        esc_uid = htmllib.escape(r["uid"])
         pct = (r["duration"] / max_dur) * 100
         cells = [
             f'<td class="num">{i + 1}</td>',
-            f'<td class="name" title="{htmllib.escape(r["uid"])}">{esc_name}</td>',
+            '<td class="color"><span class="dvt-swatch"></span></td>',
+            f'<td class="name" title="{esc_uid}">{esc_name}</td>',
             f'<td>{htmllib.escape(r["type"])}</td>',
             f'<td>{htmllib.escape(r["status"])}</td>',
             f'<td>{htmllib.escape(r["thread"])}</td>',
@@ -372,7 +442,7 @@ def _table_html(df: pd.DataFrame, has_manifest: bool) -> str:
         if has_manifest:
             cells.append(f'<td>{htmllib.escape(str(r["folder2"]))}</td>')
             cells.append(f'<td>{htmllib.escape(str(r["materialization"]))}</td>')
-        row_html.append(f"<tr>{''.join(cells)}</tr>")
+        row_html.append(f'<tr data-uid="{esc_uid}">{"".join(cells)}</tr>')
 
     return (
         '<div class="dvt-table-wrap">'
@@ -390,6 +460,7 @@ def _wrap_html(
     doc_title: str,
     dim_indices: dict,
     dim_labels: dict,
+    uid_meta: dict,
     df: pd.DataFrame,
     has_manifest: bool,
     *,
@@ -420,6 +491,7 @@ def _wrap_html(
         plot_div=plot_div,
         table_html=_table_html(df, has_manifest),
         vis_map=json.dumps(vis_map),
+        uid_meta=json.dumps(uid_meta),
         div_id=div_id,
     )
 
@@ -456,9 +528,15 @@ def main(argv: list[str] | None = None) -> int:
     input_path = Path(args.input)
     if not input_path.exists():
         parser.error(f"{input_path} not found — run `dbt run` first, or pass --input.")
-    manifest_path = Path(args.manifest) if args.manifest else None
-    if manifest_path and not manifest_path.exists():
-        parser.error(f"{manifest_path} not found")
+    if args.manifest:
+        manifest_path = Path(args.manifest)
+        if not manifest_path.exists():
+            parser.error(f"{manifest_path} not found")
+    else:
+        auto = input_path.parent / "manifest.json"
+        manifest_path = auto if auto.exists() else None
+        if manifest_path:
+            print(f"using manifest at {manifest_path}")
 
     df, has_manifest = _load(input_path, manifest_path)
     if df.empty:
@@ -466,11 +544,11 @@ def main(argv: list[str] | None = None) -> int:
 
     output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig, dim_indices, dim_labels = _build_chart(df, has_manifest)
+    fig, dim_indices, dim_labels, uid_meta = _build_chart(df, has_manifest)
     output_path.write_text(
         _wrap_html(
             fig, "dvt = dbt run timeline",
-            dim_indices, dim_labels, df, has_manifest,
+            dim_indices, dim_labels, uid_meta, df, has_manifest,
             static=args.static,
         ),
         encoding="utf-8",
