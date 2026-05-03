@@ -2,7 +2,7 @@
 
 Visualize the timeline of your [dbt](https://www.getdbt.com/) runs. 
 
-![dvt output screenshot](./dvt-demo.png)
+![dvt output screenshot](https://raw.githubusercontent.com/pif/dvt/refs/heads/master/dvt-demo.png)
 
 - just run `dvt` after `dbt run/test/build`
 - generates an HTML page in `target/` directory with the timeline of your run and opens it immediately
