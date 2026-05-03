@@ -29,8 +29,14 @@ dvt         # writes & opens target/run_results_timeline.html
 ```
 -i, --input PATH    path to run_results.json (default: target/run_results.json)
 -o, --output PATH   where to write the HTML (default: target/run_results_timeline.html)
--m, --manifest      path to dbt's manifest.json (optional; unlocks folder/materialization color modes)
+-m, --manifest      path to dbt's manifest.json (optional; unlocks folder/materialization color modes;
+                    auto-detected next to the input when omitted)
 --no-open           don't open the chart in a browser
 --static            produce a single self-contained HTML with plotly.js embedded 
 --version
 ```
+
+### Tips
+
+- Drag a region on the chart to zoom in; double-click to reset.
+- Hover any bar — or any row in the table — and the matching entry highlights on both sides.
